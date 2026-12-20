@@ -323,6 +323,14 @@
       text-align: center;
     }
 
+    footer {
+      padding: 14px 0 24px;
+      color: #aaa894;
+      font-size: .72rem;
+      letter-spacing: .06em;
+      text-align: center;
+    }
+
     .controls {
       position: fixed;
       z-index: 5;
@@ -426,7 +434,8 @@
       font-size: 1.25rem;
     }
 
-    .card-close:focus-visible, .card-next:focus-visible, .reset-btn:focus-visible {
+    .card-close:focus-visible, .card-next:focus-visible, .card-share:focus-visible,
+    .card-download:focus-visible, .reset-btn:focus-visible {
       outline: 2px solid var(--gold);
       outline-offset: 3px;
     }
@@ -458,14 +467,29 @@
       white-space: pre-line;
     }
 
-    .card-next {
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .card-next, .card-download, .card-share {
       padding: 10px 20px;
       border: 1px solid #efc87988;
       border-radius: 999px;
-      background: #d4ae62;
-      color: #1a2b20;
       cursor: pointer;
       font-weight: 700;
+    }
+
+    .card-next, .card-download {
+      background: #d4ae62;
+      color: #1a2b20;
+    }
+
+    .card-share {
+      background: #213c2e;
+      color: var(--cream);
     }
 
     .snow {
@@ -543,12 +567,10 @@
   </main>
 
   <div class="controls">
-    <label class="test-control">
-      <input id="test-mode" type="checkbox">
-      <span>測試模式</span>
-    </label>
     <button class="reset-btn" id="reset-progress" type="button">重置</button>
   </div>
+
+  <footer>copyright @yydobs-afk</footer>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -559,7 +581,11 @@
       <p class="card-day" id="card-day"></p>
       <h2 id="card-title"></h2>
       <p class="card-content" id="card-content"></p>
-      <button class="card-next" id="card-next" type="button">收下這份祝福</button>
+      <div class="card-actions">
+        <button class="card-next" id="card-next" type="button">收下這份祝福</button>
+        <button class="card-download" id="card-download" type="button">下載 4:5 圖片</button>
+        <button class="card-share" id="card-share" type="button">分享圖片</button>
+      </div>
     </article>
   </div>
 
@@ -597,12 +623,11 @@
       { title: "把好運分享出去", text: "把今年最開心的一段回憶說給朋友聽，讓快樂再發生一次。" },
       { title: "為明年留白", text: "新的一年不必急著安排滿滿，留一點空間給意想不到的美好。" },
       { title: "迎新小挑戰", text: "挑一個明年想養成的小習慣，先花兩分鐘試試看。" },
-      { title: "新年快樂！", text: "倒數最後一格！願新的一年有勇氣、有盼望，也有許多溫柔時刻。\n10、9、8……新年快樂！" }
+      { title: "新年快樂！2027", text: "倒數最後一格！願 2027 年有勇氣、有盼望，也有許多溫柔時刻。\n10、9、8……2027 新年快樂！" }
     ];
 
     const calendar = document.getElementById("calendar");
     const newYearCalendar = document.getElementById("new-year-calendar");
-    const testMode = document.getElementById("test-mode");
     const resetProgressBtn = document.getElementById("reset-progress");
     const progress = document.getElementById("progress");
     const hintText = document.getElementById("hint-text");
@@ -615,12 +640,15 @@
     const cardContent = document.getElementById("card-content");
     const closeCard = document.getElementById("close-card");
     const cardNext = document.getElementById("card-next");
+    const cardDownload = document.getElementById("card-download");
+    const cardShare = document.getElementById("card-share");
     const openedKey = "winter-wonderland-opened-v1";
     let openedDays = loadOpenedDays();
     let lastFocusedElement = null;
     let toastTimer;
     let hideTimer;
     let audioContext;
+    let activeDay = null;
 
     function loadOpenedDays() {
       try {
@@ -653,7 +681,7 @@
 
     function isUnlocked(day) {
       const now = new Date();
-      return testMode.checked || (now.getMonth() === 11 && now.getDate() >= day);
+      return now.getMonth() === 11 && now.getDate() >= day;
     }
 
     function renderCalendar(justOpenedDay = null) {
@@ -681,9 +709,7 @@
       newYearCalendar.replaceChildren(newYearFragment);
       const count = openedDays.size;
       progress.textContent = `已開啟 ${count} / 31 份驚喜`;
-      hintText.textContent = testMode.checked
-        ? "測試模式已開啟，所有格子都可以探索"
-        : "每天解鎖一格，發現今日的小驚喜";
+      hintText.textContent = "每天解鎖一格，發現今日的小驚喜";
     }
 
     function openDay(day, button) {
@@ -707,8 +733,11 @@
 
     function showCard(day) {
       clearTimeout(hideTimer);
+      activeDay = day;
       const surprise = surprises[day - 1];
-      cardDay.textContent = `DECEMBER ${String(day).padStart(2, "0")}`;
+      cardDay.textContent = day <= 25
+        ? `DECEMBER ${String(day).padStart(2, "0")}`
+        : `NEW YEAR 2027 · DECEMBER ${String(day).padStart(2, "0")}`;
       cardTitle.textContent = surprise.title;
       cardContent.textContent = surprise.text;
       modal.hidden = false;
@@ -725,6 +754,127 @@
         modal.hidden = true;
         if (lastFocusedElement?.isConnected) lastFocusedElement.focus();
       }, 210);
+    }
+
+    function makeGreetingImage() {
+      return new Promise((resolve, reject) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1080;
+        canvas.height = 1350;
+        const context = canvas.getContext("2d");
+        if (!context) {
+          reject(new Error("無法建立圖片畫布"));
+          return;
+        }
+
+        const background = context.createLinearGradient(0, 0, 1080, 1350);
+        background.addColorStop(0, "#294b39");
+        background.addColorStop(.52, "#14291f");
+        background.addColorStop(1, "#42282c");
+        context.fillStyle = background;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+
+        context.strokeStyle = "#efc879";
+        context.lineWidth = 3;
+        context.strokeRect(54, 54, 972, 1242);
+        context.strokeStyle = "#efc87988";
+        context.lineWidth = 1;
+        context.strokeRect(72, 72, 936, 1206);
+
+        let seed = activeDay * 37;
+        for (let index = 0; index < 85; index += 1) {
+          seed = (seed * 16807) % 2147483647;
+          const x = 95 + seed / 2147483647 * 890;
+          seed = (seed * 16807) % 2147483647;
+          const y = 110 + seed / 2147483647 * 1110;
+          const radius = index % 8 === 0 ? 4 : 2;
+          context.beginPath();
+          context.arc(x, y, radius, 0, Math.PI * 2);
+          context.fillStyle = index % 8 === 0 ? "#efc879cc" : "#fff3d988";
+          context.fill();
+        }
+
+        context.textAlign = "center";
+        context.fillStyle = "#efc879";
+        context.font = "700 27px Georgia, serif";
+        context.fillText("A LITTLE WINTER WONDERLAND", 540, 245);
+        context.font = "30px Georgia, serif";
+        context.fillText(`DECEMBER ${String(activeDay).padStart(2, "0")}`, 540, 310);
+        context.fillStyle = "#fff3d9";
+        context.font = "500 62px 'Noto Serif TC', 'PingFang TC', sans-serif";
+        context.fillText(cardTitle.textContent, 540, 470, 880);
+
+        context.fillStyle = "#e0dfd3";
+        context.font = "34px 'Noto Sans TC', 'PingFang TC', sans-serif";
+        const lines = [];
+        for (const paragraph of cardContent.textContent.split("\n")) {
+          let line = "";
+          for (const character of paragraph) {
+            const candidate = line + character;
+            if (context.measureText(candidate).width > 790 && line) {
+              lines.push(line);
+              line = character;
+            } else {
+              line = candidate;
+            }
+          }
+          if (line) lines.push(line);
+        }
+
+        const lineHeight = 62;
+        const contentStart = Math.max(590, 790 - (lines.length - 1) * lineHeight / 2);
+        lines.forEach((line, index) => context.fillText(line, 540, contentStart + index * lineHeight, 820));
+
+        context.fillStyle = "#efc879";
+        context.font = "32px Georgia, serif";
+        context.fillText("✦  WISHING YOU WARMTH & JOY  ✦", 540, 1150);
+        context.fillStyle = "#fff3d9bb";
+        context.font = "24px Georgia, serif";
+        context.fillText("copyright @yydobs-afk", 540, 1220);
+
+        canvas.toBlob(blob => {
+          if (blob) resolve(blob);
+          else reject(new Error("圖片產生失敗"));
+        }, "image/png");
+      });
+    }
+
+    function imageFilename() {
+      return activeDay > 25
+        ? `new-year-2027-day-${activeDay}.png`
+        : `christmas-day-${String(activeDay).padStart(2, "0")}.png`;
+    }
+
+    async function downloadGreetingImage() {
+      try {
+        const blob = await makeGreetingImage();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = imageFilename();
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch {
+        showToast("圖片製作失敗，請稍後再試。");
+      }
+    }
+
+    async function shareGreetingImage() {
+      try {
+        const blob = await makeGreetingImage();
+        const file = new File([blob], imageFilename(), { type: "image/png" });
+        if (!navigator.canShare?.({ files: [file] }) || !navigator.share) {
+          showToast("此瀏覽器不支援直接分享圖片，請先下載再分享。");
+          return;
+        }
+        await navigator.share({
+          files: [file],
+          title: cardTitle.textContent,
+          text: cardContent.textContent
+        });
+      } catch (error) {
+        if (error.name !== "AbortError") showToast("分享圖片失敗，請稍後再試。");
+      }
     }
 
     function playBell() {
@@ -795,7 +945,6 @@
       snow.append(fragment);
     }
 
-    testMode.addEventListener("change", renderCalendar);
     resetProgressBtn.addEventListener("click", () => {
       openedDays.clear();
       saveOpenedDays();
@@ -804,6 +953,8 @@
     });
     closeCard.addEventListener("click", hideCard);
     cardNext.addEventListener("click", hideCard);
+    cardDownload.addEventListener("click", downloadGreetingImage);
+    cardShare.addEventListener("click", shareGreetingImage);
     modal.addEventListener("click", event => {
       if (event.target === modal) hideCard();
     });
@@ -811,8 +962,10 @@
       if (modal.hidden) return;
       if (event.key === "Escape") hideCard();
       if (event.key === "Tab") {
+        const focusable = [...modal.querySelectorAll("button")];
+        const currentIndex = focusable.indexOf(document.activeElement);
         event.preventDefault();
-        (document.activeElement === closeCard ? cardNext : closeCard).focus();
+        focusable[(currentIndex + (event.shiftKey ? -1 : 1) + focusable.length) % focusable.length].focus();
       }
     });
 
