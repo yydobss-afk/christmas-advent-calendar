@@ -341,7 +341,7 @@
       gap: 8px;
     }
 
-    .test-control, .reset-btn {
+    .test-control, .reset-btn, .music-btn {
       display: flex;
       align-items: center;
       gap: 8px;
@@ -357,6 +357,12 @@
 
     .reset-btn { cursor: pointer; }
     .reset-btn:hover { border-color: var(--gold); }
+
+    .music-btn {
+      cursor: pointer;
+    }
+
+    .music-btn:hover, .music-btn[aria-pressed="true"] { border-color: var(--gold); }
 
     .test-control input {
       width: 17px;
@@ -567,6 +573,7 @@
   </main>
 
   <div class="controls">
+    <button class="music-btn" id="music-toggle" type="button" aria-pressed="false">♫ 背景音樂：關</button>
     <button class="reset-btn" id="reset-progress" type="button">重置</button>
   </div>
 
@@ -629,6 +636,7 @@
     const calendar = document.getElementById("calendar");
     const newYearCalendar = document.getElementById("new-year-calendar");
     const resetProgressBtn = document.getElementById("reset-progress");
+    const musicToggle = document.getElementById("music-toggle");
     const progress = document.getElementById("progress");
     const hintText = document.getElementById("hint-text");
     const countdownTime = document.getElementById("countdown-time");
@@ -649,6 +657,11 @@
     let hideTimer;
     let audioContext;
     let activeDay = null;
+    let musicEnabled = false;
+    let musicTimer;
+    let musicMaster;
+    let musicNextTime = 0;
+    let musicStep = 0;
 
     function loadOpenedDays() {
       try {
@@ -902,6 +915,65 @@
       }
     }
 
+    function scheduleMusicNote(frequency, startTime) {
+      const oscillator = audioContext.createOscillator();
+      const noteGain = audioContext.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = frequency;
+      noteGain.gain.setValueAtTime(0.0001, startTime);
+      noteGain.gain.exponentialRampToValueAtTime(0.13, startTime + 0.025);
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.38);
+      oscillator.connect(noteGain);
+      noteGain.connect(musicMaster);
+      oscillator.start(startTime);
+      oscillator.stop(startTime + 0.4);
+    }
+
+    function scheduleMusic() {
+      const melody = [659.25, 784, 880, 784, 659.25, 587.33, 523.25, 587.33,
+        659.25, 784, 659.25, 587.33, 523.25, 587.33, 659.25, 523.25];
+      while (musicEnabled && musicNextTime < audioContext.currentTime + 0.12) {
+        scheduleMusicNote(melody[musicStep % melody.length], musicNextTime);
+        musicStep += 1;
+        musicNextTime += 0.46;
+      }
+      if (musicEnabled) musicTimer = setTimeout(scheduleMusic, 70);
+    }
+
+    async function toggleBackgroundMusic() {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) {
+        showToast("此瀏覽器不支援背景音樂。");
+        return;
+      }
+      try {
+        audioContext ??= new AudioContextClass();
+        if (musicEnabled) {
+          musicEnabled = false;
+          clearTimeout(musicTimer);
+          musicMaster.gain.cancelScheduledValues(audioContext.currentTime);
+          musicMaster.gain.setTargetAtTime(0.0001, audioContext.currentTime, 0.06);
+        } else {
+          await audioContext.resume();
+          if (!musicMaster) {
+            musicMaster = audioContext.createGain();
+            musicMaster.connect(audioContext.destination);
+          }
+          musicMaster.gain.cancelScheduledValues(audioContext.currentTime);
+          musicMaster.gain.setValueAtTime(Math.max(musicMaster.gain.value, 0.0001), audioContext.currentTime);
+          musicMaster.gain.setTargetAtTime(0.07, audioContext.currentTime, 0.12);
+          musicEnabled = true;
+          musicNextTime = audioContext.currentTime + 0.04;
+          scheduleMusic();
+        }
+        musicToggle.setAttribute("aria-pressed", String(musicEnabled));
+        musicToggle.textContent = musicEnabled ? "♫ 背景音樂：開" : "♫ 背景音樂：關";
+      } catch {
+        musicEnabled = false;
+        showToast("無法啟動背景音樂，請再試一次。");
+      }
+    }
+
     function updateCountdown() {
       const now = new Date();
       const isNewYearCountdown = now.getMonth() === 11 && now.getDate() > 25;
@@ -951,6 +1023,7 @@
       renderCalendar();
       showToast("已重置開啟進度");
     });
+    musicToggle.addEventListener("click", toggleBackgroundMusic);
     closeCard.addEventListener("click", hideCard);
     cardNext.addEventListener("click", hideCard);
     cardDownload.addEventListener("click", downloadGreetingImage);
